@@ -55,3 +55,37 @@ function _strToUint8Array(data) {
   }
   return data;
 }
+
+describe('base64url compatibility', () => {
+  it('round-trips UTF-8 text with URL-safe characters', async () => {
+    const text = '💩東京café';
+    const encoded = '8J-SqeadseS6rGNhZsOp';
+    encode(text).should.equal(encoded);
+    decode(encoded).should.equalBytes(_strToUint8Array(text));
+  });
+
+  it('encodes only the selected view and omits padding', async () => {
+    const bytes = new Uint8Array([0, 251, 255, 0]);
+    encode(bytes.subarray(1, 3)).should.equal('-_8');
+    encode(bytes.subarray(1, 2)).should.equal('-w');
+    encode('').should.equal('');
+    decode('').should.equalBytes(new Uint8Array());
+  });
+
+  if(typeof Buffer !== 'undefined') {
+    it('preserves Node input encodings and Buffer results', async () => {
+      encode('fbff', 'hex').should.equal('-_8');
+      for(const input of ['-_8', '+/8=', ' +/8\n', Buffer.from('-_8')]) {
+        const bytes = decode(input);
+        Buffer.isBuffer(bytes).should.equal(true);
+        bytes.should.equalBytes(Buffer.from([251, 255]));
+      }
+    });
+
+    it('uses Node decoding for malformed non-ASCII input', async () => {
+      for(const input of ['éQQ', 'éQUJD', 'éQQQ']) {
+        decode(input).should.equalBytes(Buffer.from(input, 'base64url'));
+      }
+    });
+  }
+});
